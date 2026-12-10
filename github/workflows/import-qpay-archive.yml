@@ -1,0 +1,45 @@
+
+name: Import QPay foundation archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract and validate
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qpay-source
+          unzip -q qpay-institution-foundation-0.1.6.zip -d /tmp/qpay-source
+          test -f /tmp/qpay-source/package.json
+          test -d /tmp/qpay-source/database/migrations
+          test -f /tmp/qpay-source/apps/legacy/ALAT.html
+
+      - name: Install Gitleaks
+        run: |
+          VERSION=8.24.2
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install /tmp/gitleaks /usr/local/bin/gitleaks
+
+      - name: Scan for secrets
+        run: |
+          gitleaks detect --source /tmp/qpay-source --no-git --redact --exit-code 1
+
+      - name: Import source
+        run: |
+          set -euo pipefail
+          cp -a /tmp/qpay-source/. .
+          rm -f qpay-institution-foundation-0.1.6.zip
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import QPay institution foundation v0.1.6"
+          git push
